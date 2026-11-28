@@ -1,0 +1,8 @@
+{
+  "citizeninterface.configuration.title": "Citizen Interface",
+  "citizeninterface.configuration.enabled": "HUD médiéval activé",
+  "citizeninterface.configuration.enabled.tooltip": "Désactivé : retour au HUD Minecraft classique.",
+  "citizeninterface.configuration.showNumbers": "Afficher les valeurs (20/20)",
+  "citizeninterface.configuration.romanNumerals": "Chiffres romains sur les cases vides",
+  "citizeninterface.configuration.damageTrail": "Traînée de dégâts sur la barre de vie"
+}

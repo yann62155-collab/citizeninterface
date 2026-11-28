@@ -1,0 +1,26 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="All Rights Reserved"
+
+[[mods]]
+modId="citizeninterface"
+version="${mod_version}"
+displayName="Citizen Interface"
+authors="Ishawakiii"
+description='''HUD médiéval pour le serveur Citizen : vie, faim, armure, air, expérience et barre d'objets redessinés (bois sombre, or ancien, rouge sombre). Mod client : le serveur ne l'exige pas.'''
+# Mod purement visuel : un joueur sans le mod peut quand même se connecter
+displayTest="IGNORE_ALL_VERSION"
+
+[[dependencies.citizeninterface]]
+modId="neoforge"
+type="required"
+versionRange="[21.1.215,)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.citizeninterface]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1]"
+ordering="NONE"
+side="BOTH"
