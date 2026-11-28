@@ -14,8 +14,6 @@ public final class InterfaceCommand {
     public static void register(RegisterClientCommandsEvent event) {
         event.getDispatcher().register(Commands.literal("interface")
                 .executes(c -> { help(); return 1; })
-                .then(Commands.literal("medieval").executes(c -> set(InterfaceConfig.ENABLED, true, "HUD médiéval activé.")))
-                .then(Commands.literal("classique").executes(c -> set(InterfaceConfig.ENABLED, false, "HUD Minecraft classique rétabli.")))
                 .then(Commands.literal("chiffres").executes(c -> toggle(InterfaceConfig.SHOW_NUMBERS, "Valeurs chiffrées")))
                 .then(Commands.literal("romains").executes(c -> toggle(InterfaceConfig.ROMAN_NUMERALS, "Chiffres romains")))
                 .then(Commands.literal("degats").executes(c -> toggle(InterfaceConfig.DAMAGE_TRAIL, "Traînée de dégâts"))));
@@ -34,7 +32,7 @@ public final class InterfaceCommand {
     }
 
     private static void help() {
-        say("/interface medieval | classique | chiffres | romains | degats");
+        say("/interface chiffres | romains | degats");
     }
 
     private static void say(String msg) {

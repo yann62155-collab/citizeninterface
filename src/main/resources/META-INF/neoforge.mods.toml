@@ -7,8 +7,8 @@ modId="citizeninterface"
 version="${mod_version}"
 displayName="Citizen Interface"
 authors="Ishawakiii"
-description='''HUD médiéval pour le serveur Citizen : vie, faim, armure, air, expérience et barre d'objets redessinés (bois sombre, or ancien, rouge sombre). Mod client : le serveur ne l'exige pas.'''
-# Mod purement visuel : un joueur sans le mod peut quand même se connecter
+description='''HUD médiéval pour le serveur Citizen : vie, faim, armure, air, expérience et barre d'objets redessinés (bois sombre, or ancien, rouge sombre). Obligatoire : à installer sur le serveur ET chez les joueurs PC (les joueurs sans le mod sont refusés, sauf joueurs console).'''
+# Le serveur reste visible dans la liste ; c'est le serveur qui refuse les joueurs PC sans le mod
 displayTest="IGNORE_ALL_VERSION"
 
 [[dependencies.citizeninterface]]

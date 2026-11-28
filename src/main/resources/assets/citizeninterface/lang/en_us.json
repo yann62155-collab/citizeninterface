@@ -1,7 +1,5 @@
 {
   "citizeninterface.configuration.title": "Citizen Interface",
-  "citizeninterface.configuration.enabled": "Medieval HUD enabled",
-  "citizeninterface.configuration.enabled.tooltip": "Disabled: back to the vanilla HUD.",
   "citizeninterface.configuration.showNumbers": "Show values (20/20)",
   "citizeninterface.configuration.romanNumerals": "Roman numerals on empty slots",
   "citizeninterface.configuration.damageTrail": "Damage trail on the health bar"
