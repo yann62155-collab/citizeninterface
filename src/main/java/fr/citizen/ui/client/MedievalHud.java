@@ -29,7 +29,7 @@ import java.util.Set;
 import static fr.citizen.ui.client.HudDraw.*;
 
 /**
- * HUD médiéval : remplace la barre d'objets, la vie, la faim, l'armure, l'air,
+ * HUD médiéval (obligatoire, pas de retour au HUD classique) : remplace la barre d'objets, la vie, la faim, l'armure, l'air,
  * l'expérience, le saut à cheval, la vie de la monture et le nom de l'objet tenu.
  *
  * Disposition (du bas vers le haut, centré) :
@@ -84,8 +84,7 @@ public final class MedievalHud {
 
     private static boolean active() {
         Minecraft mc = Minecraft.getInstance();
-        return InterfaceConfig.ENABLED.get()
-                && mc.player != null
+        return mc.player != null
                 && mc.gameMode != null
                 && mc.gameMode.getPlayerMode() != GameType.SPECTATOR;
     }
