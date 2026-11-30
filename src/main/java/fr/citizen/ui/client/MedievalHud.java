@@ -219,7 +219,10 @@ public final class MedievalHud {
     /** Dessine les deux blocs posés sur {@code bottom}, renvoie le haut du plus grand. */
     private static int drawVitals(GuiGraphics g, Font font, Player player, int cx, int bottom, long now) {
         boolean nums = InterfaceConfig.SHOW_NUMBERS.get();
-        int jw = BLOC_W - 2 * BLOC_PAD - 9 - 2 - (nums ? 2 + VALEUR_W : 0);
+        // Les PV de Citizen Factions (ex. 5000) élargissent la colonne des chiffres ; la jauge rétrécit d'autant
+        String vieTxt = texteVie(player);
+        int valW = Math.max(VALEUR_W, font.width(vieTxt));
+        int jw = BLOC_W - 2 * BLOC_PAD - 9 - 2 - (nums ? 2 + valW : 0);
 
         int armor = player.getArmorValue();
         LivingEntity mount = player.getVehicle() instanceof LivingEntity le && le.showVehicleHealth() ? le : null;
@@ -234,7 +237,7 @@ public final class MedievalHud {
         int lx = cx - 1 - BLOC_W;
         int lTop = bottom - blocH(leftRows);
         g.blitSprite(HudSprites.CADRE_VOILE_SIMPLE, lx, lTop, BLOC_W, blocH(leftRows));
-        drawHealth(g, font, player, lx, rangY(bottom, 0), jw, nums, now);
+        drawHealth(g, font, player, lx, rangY(bottom, 0), jw, nums, now, vieTxt);
         if (armor > 0) {
             int ry = rangY(bottom, 1);
             g.blitSprite(HudSprites.BOUCLIER, lx + BLOC_PAD, ry, 9, 8);
@@ -296,8 +299,15 @@ public final class MedievalHud {
         g.drawString(font, s, droite - font.width(s), rangY + 1, couleur, true);
     }
 
+    /** Valeur de vie affichée : PV de grade Citizen Factions s'il y en a, sinon la vie Minecraft. */
+    private static String texteVie(Player player) {
+        float max = Math.max(1f, player.getMaxHealth());
+        float mult = PvFactions.maxAffiche() > 0 ? PvFactions.maxAffiche() / max : 1f;
+        return String.valueOf((int) Math.ceil((player.getHealth() + player.getAbsorptionAmount()) * mult));
+    }
+
     private static void drawHealth(GuiGraphics g, Font font, Player player, int blocX, int ry, int jw,
-                                   boolean nums, long now) {
+                                   boolean nums, long now, String txt) {
         float hp = player.getHealth();
         float max = Math.max(1f, player.getMaxHealth());
         float abs = player.getAbsorptionAmount();
@@ -319,8 +329,8 @@ public final class MedievalHud {
             c1 = MANA_300; c2 = TEXTE_CLAIR; c3 = MANA_500;
         }
 
-        // Vie critique (≤ 4 PV) : contour rouge qui clignote 2 fois par seconde
-        boolean critique = hp <= 4f;
+        // Vie critique (≤ 20 % : 4 PV sur 20, 1000 sur 5000) : contour rouge qui clignote 2 fois par seconde
+        boolean critique = hp / max <= 0.2f;
         int contour = critique && (now / 250) % 2 == 0 ? ROUGE_400 : NUIT_950;
 
         float ghost = InterfaceConfig.DAMAGE_TRAIL.get() ? ghostHp / max : -1;
@@ -329,7 +339,6 @@ public final class MedievalHud {
         jauge(g, jx, ry + 1, jw, hp / max, ghost, c1, c2, c3, contour);
         if (abs > 0) segment(g, jx, ry + 1, jw, hp / max, abs / max, OR_500);
 
-        String txt = String.valueOf((int) Math.ceil(hp + abs));
         valeur(g, font, nums, txt, blocX, ry, critique ? ROUGE_400 : (abs > 0 ? OR_300 : TEXTE_CLAIR));
     }
 
