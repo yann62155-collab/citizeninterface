@@ -25,6 +25,7 @@ public class CitizenInterfaceClient {
 
         NeoForge.EVENT_BUS.addListener(MedievalHud::onRenderLayerPre);
         NeoForge.EVENT_BUS.addListener(MedievalHud::onClientTick);
+        NeoForge.EVENT_BUS.addListener(Boussole::onBossBar);
         NeoForge.EVENT_BUS.addListener(InterfaceCommand::register);
     }
 
@@ -32,5 +33,7 @@ public class CitizenInterfaceClient {
         // Notre calque se dessine à la place de la barre d'objets vanilla,
         // avant les effets, le chat, la liste Tab, etc.
         event.registerAbove(VanillaGuiLayers.HOTBAR, MedievalHud.LAYER_ID, MedievalHud::render);
+        // Boussole juste après les barres de boss, pour savoir où elles s'arrêtent
+        event.registerAbove(VanillaGuiLayers.BOSS_OVERLAY, Boussole.LAYER_ID, Boussole::render);
     }
 }
