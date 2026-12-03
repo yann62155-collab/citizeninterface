@@ -19,6 +19,7 @@ import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Rarity;
 import net.minecraft.world.level.GameType;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
@@ -26,21 +27,24 @@ import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 
 import java.util.Set;
 
+import static fr.citizen.ui.client.CitizenCouleurs.*;
 import static fr.citizen.ui.client.HudDraw.*;
 
 /**
- * HUD médiéval (obligatoire, pas de retour au HUD classique) : remplace la barre d'objets, la vie, la faim, l'armure, l'air,
- * l'expérience, le saut à cheval, la vie de la monture et le nom de l'objet tenu.
+ * HUD médiéval conforme au design system « Citizen HUD » (obligatoire, pas de retour au HUD classique).
+ * Remplace la barre d'objets, la vie, la faim, l'armure, l'air, l'expérience, le saut à cheval,
+ * la vie de la monture et le nom de l'objet tenu.
  *
- * Disposition (du bas vers le haut, centré) :
- *   barre d'objets en bois et or  →  bande d'XP + médaillon du niveau
- *   →  vie (gauche) / faim ou monture (droite)  →  armure (gauche) / air (droite)
+ * Disposition, du bas vers le haut (centré, mesures en pixels GUI) :
+ *   barre d'XP 182 x 5 (bas de l'écran)  →  hotbar 194 x 26 (cadre voile, cases 20, case active en or)
+ *   →  deux blocs de 91 : Vie (+ Armure au-dessus) à gauche, Faim ou monture (+ Air au-dessus) à droite
+ *   →  nom de l'objet tenu.
  */
 public final class MedievalHud {
     public static final ResourceLocation LAYER_ID =
             ResourceLocation.fromNamespaceAndPath(CitizenInterface.MOD_ID, "hud_medieval");
 
-    /** Calques vanilla remplacés quand le HUD médiéval est actif. */
+    /** Calques vanilla remplacés. */
     private static final Set<ResourceLocation> REPLACED = Set.of(
             VanillaGuiLayers.HOTBAR,
             VanillaGuiLayers.PLAYER_HEALTH,
@@ -53,22 +57,17 @@ public final class MedievalHud {
             VanillaGuiLayers.JUMP_METER,
             VanillaGuiLayers.SELECTED_ITEM_NAME);
 
-    // Icônes vanilla (atlas des sprites du HUD 1.21.1)
-    private static final ResourceLocation HEART = mc("hud/heart/full");
-    private static final ResourceLocation HEART_POISON = mc("hud/heart/poisoned_full");
-    private static final ResourceLocation HEART_WITHER = mc("hud/heart/withered_full");
-    private static final ResourceLocation HEART_FROZEN = mc("hud/heart/frozen_full");
-    private static final ResourceLocation HEART_MOUNT = mc("hud/heart/vehicle_full");
-    private static final ResourceLocation FOOD = mc("hud/food_full");
-    private static final ResourceLocation FOOD_HUNGER = mc("hud/food_full_hunger");
-    private static final ResourceLocation ARMOR = mc("hud/armor_full");
-    private static final ResourceLocation AIR = mc("hud/air");
+    private static final ResourceLocation HEART_MOUNT = ResourceLocation.withDefaultNamespace("hud/heart/vehicle_full");
 
-    private static final int SLOT = 20;
-    private static final int HOTBAR_W = 9 * SLOT + 4; // 184
-    private static final int HOTBAR_H = SLOT + 4;     // 24
+    // Mesures du design system (pixels GUI)
+    private static final int SLOT = 20, GAP = 1, PAD = 3;
+    private static final int HOTBAR_W = 9 * SLOT + 8 * GAP + 2 * PAD; // 194
+    private static final int HOTBAR_H = SLOT + 2 * PAD;               // 26
+    private static final int XP_W = 182, XP_H = 5;
+    private static final int BLOC_W = 91;
+    private static final int RANG_H = 9, RANG_ECART = 2, BLOC_PAD = 3, VALEUR_W = 18;
 
-    // État de la traînée de dégâts
+    // Traînée de dégâts
     private static float lastHp = -1, ghostHp = -1;
     private static long lastHitMs, lastFrameMs;
 
@@ -78,11 +77,7 @@ public final class MedievalHud {
 
     private MedievalHud() {}
 
-    private static ResourceLocation mc(String path) {
-        return ResourceLocation.withDefaultNamespace(path);
-    }
-
-    private static boolean active() {
+    static boolean active() {
         Minecraft mc = Minecraft.getInstance();
         return mc.player != null
                 && mc.gameMode != null
@@ -122,72 +117,22 @@ public final class MedievalHud {
         Font font = mc.font;
         int w = g.guiWidth(), h = g.guiHeight();
         int cx = w / 2;
-        int left = cx - HOTBAR_W / 2, right = cx + HOTBAR_W / 2;
         long now = Util.getMillis();
 
         RenderSystem.enableBlend();
 
-        // 1. Barre d'objets
-        drawHotbar(g, mc, player, font, cx, h);
-
-        int stackTop = h - HOTBAR_H; // haut de ce qui est déjà dessiné
-
-        // 2. Bande d'XP (ou charge du saut à cheval)
+        // 1. Barre d'XP tout en bas (ou charge du saut à cheval), hotbar au-dessus
         boolean jumping = player.jumpableVehicle() != null;
-        if (mc.gameMode.hasExperience() || jumping) {
-            drawXp(g, mc, player, font, cx, left, right, h, jumping);
-            stackTop = h - 38;
-        }
+        boolean xp = mc.gameMode.hasExperience() || jumping;
+        int hotbarBottom = xp ? h - XP_H - 1 - 4 : h - 4;
+        int y0 = hotbarBottom - HOTBAR_H;
+        drawHotbar(g, player, font, cx, y0);
+        if (xp) drawXp(g, player, font, cx, h, jumping);
 
-        // 3. Jauges de survie
+        // 2. Barres vitales
+        int stackTop = y0;
         if (mc.gameMode.canHurtPlayer()) {
-            int barY = h - 43, barH = 9;
-            int leftBarX = left + 12, leftBarW = cx - 11 - leftBarX;
-            int rightBarX = cx + 11, rightBarW = right - 12 - rightBarX;
-
-            // Vie
-            drawHealth(g, font, player, left, leftBarX, barY, leftBarW, barH, now);
-
-            // Faim, ou vie de la monture
-            LivingEntity mount = player.getVehicle() instanceof LivingEntity le && le.showVehicleHealth() ? le : null;
-            if (mount != null) {
-                float mhp = mount.getHealth(), mmax = Math.max(1f, mount.getMaxHealth());
-                bar(g, rightBarX, barY, rightBarW, barH, mhp / mmax, -1, 0xFFD0743A, 0xFF6E2A0E, OR);
-                badge(g, HEART_MOUNT, right - 11, barY - 1, 9, OR);
-                numbers(g, font, (int) Math.ceil(mhp) + "/" + (int) mmax, rightBarX + rightBarW / 2, barY);
-            } else {
-                var food = player.getFoodData();
-                boolean hunger = player.hasEffect(MobEffects.HUNGER);
-                int top = hunger ? 0xFF9BB04A : 0xFFD99A45;
-                int bottom = hunger ? 0xFF4A5A1A : 0xFF7A4512;
-                bar(g, rightBarX, barY, rightBarW, barH, food.getFoodLevel() / 20f, -1, top, bottom, OR);
-                // Saturation : filet doré en bas de la jauge
-                int satW = Math.round((rightBarW - 2) * clamp(food.getSaturationLevel() / 20f));
-                if (satW > 0) g.fill(rightBarX + 1, barY + barH - 2, rightBarX + 1 + satW, barY + barH - 1, OR_CLAIR);
-                badge(g, hunger ? FOOD_HUNGER : FOOD, right - 11, barY - 1, 9, OR);
-                numbers(g, font, food.getFoodLevel() + "/20", rightBarX + rightBarW / 2, barY);
-            }
-            stackTop = barY - 1;
-
-            // Deuxième rangée : armure (gauche), air (droite)
-            int rowY = barY - 9, rowH = 6;
-            int armor = player.getArmorValue();
-            boolean row = false;
-            if (armor > 0) {
-                bar(g, leftBarX, rowY, leftBarW, rowH, armor / 20f, -1, 0xFFD5DAE2, 0xFF5B6470, OR_SOMBRE);
-                badge(g, ARMOR, left - 1, rowY - 1, 7, OR_SOMBRE);
-                numbers(g, font, String.valueOf(armor), leftBarX + leftBarW / 2, rowY - 1);
-                row = true;
-            }
-            int maxAir = player.getMaxAirSupply();
-            int air = Math.min(player.getAirSupply(), maxAir);
-            if (mount == null && (player.isEyeInFluid(FluidTags.WATER) || air < maxAir)) {
-                bar(g, rightBarX, rowY, rightBarW, rowH, Math.max(0, air) / (float) maxAir, -1,
-                        0xFF9FE0FF, 0xFF2A6FB0, OR_SOMBRE);
-                badge(g, AIR, right - 9, rowY - 1, 7, OR_SOMBRE);
-                row = true;
-            }
-            if (row) stackTop = rowY - 1;
+            stackTop = drawVitals(g, font, player, cx, y0 - 2, now);
         }
 
         // Les mods qui empilent leurs jauges au-dessus des nôtres utilisent ces hauteurs
@@ -195,131 +140,179 @@ public final class MedievalHud {
         mc.gui.leftHeight = Math.max(mc.gui.leftHeight, used);
         mc.gui.rightHeight = Math.max(mc.gui.rightHeight, used);
 
-        // 4. Nom de l'objet tenu, sur un ruban
-        drawItemName(g, font, player, cx, stackTop - 14);
+        // 3. Nom de l'objet tenu
+        drawItemName(g, font, player, cx, stackTop - 12);
 
         RenderSystem.disableBlend();
     }
 
-    // ---------------------------------------------------------------- éléments
+    // ---------------------------------------------------------------- hotbar
 
-    private static void drawHotbar(GuiGraphics g, Minecraft mc, Player player, Font font, int cx, int h) {
-        int x0 = cx - HOTBAR_W / 2, y0 = h - HOTBAR_H;
+    private static void drawHotbar(GuiGraphics g, Player player, Font font, int cx, int y0) {
+        int x0 = cx - HOTBAR_W / 2;
+        g.blitSprite(HudSprites.CADRE_VOILE, x0, y0, HOTBAR_W, HOTBAR_H);
 
-        // Planche de bois cerclée d'or
-        g.fill(x0 - 1, y0 - 1, x0 + HOTBAR_W + 1, h, NOIR);
-        g.fill(x0, y0, x0 + HOTBAR_W, h, OR_SOMBRE);
-        g.fill(x0 + 1, y0 + 1, x0 + HOTBAR_W - 1, h, BOIS);
-        g.fill(x0 + 1, y0 + 1, x0 + HOTBAR_W - 1, y0 + 2, OR);
-
-        // Ornements en losange aux deux extrémités
-        ornament(g, x0 - 5, y0 + HOTBAR_H / 2);
-        ornament(g, x0 + HOTBAR_W + 4, y0 + HOTBAR_H / 2);
-
-        int selected = player.getInventory().selected;
         for (int i = 0; i < 9; i++) {
-            int sx = x0 + 2 + i * SLOT, sy = y0 + 2;
-            slot(g, sx, sy);
-            ItemStack st = player.getInventory().items.get(i);
-            if (st.isEmpty() && InterfaceConfig.ROMAN_NUMERALS.get()) {
-                String r = roman(i);
-                smallCentered(g, font, r, sx + SLOT / 2, sy + 7, 0.6f, 0x907A5C22);
+            int sx = slotX(x0, i), sy = y0 + PAD;
+            g.blitSprite(HudSprites.CASE, sx, sy, SLOT, SLOT);
+            if (player.getInventory().items.get(i).isEmpty() && InterfaceConfig.ROMAN_NUMERALS.get()) {
+                smallCentered(g, font, roman(i), sx + SLOT / 2, sy + 7, 0.6f, alpha(TEXTE_MUTE, 0x90));
             }
         }
 
-        // Case sélectionnée : double cadre d'or + gemme
-        int ssx = x0 + 2 + selected * SLOT, ssy = y0 + 2;
-        g.fill(ssx - 1, ssy - 1, ssx + SLOT + 1, ssy, OR_CLAIR);
-        g.fill(ssx - 1, ssy + SLOT, ssx + SLOT + 1, ssy + SLOT + 1, OR_CLAIR);
-        g.fill(ssx - 1, ssy, ssx, ssy + SLOT, OR_CLAIR);
-        g.fill(ssx + SLOT, ssy, ssx + SLOT + 1, ssy + SLOT, OR_CLAIR);
-        g.fill(ssx, ssy, ssx + SLOT, ssy + 1, OR);
-        g.fill(ssx, ssy + SLOT - 1, ssx + SLOT, ssy + SLOT, OR);
-        g.fill(ssx, ssy, ssx + 1, ssy + SLOT, OR);
-        g.fill(ssx + SLOT - 1, ssy, ssx + SLOT, ssy + SLOT, OR);
-        g.fill(ssx + 2, ssy + 2, ssx + SLOT - 2, ssy + SLOT - 2, 0x406E0F0F); // lueur rouge sombre
-        // Gemme rouge sertie d'or au-dessus de la case
-        int gemX = ssx + SLOT / 2;
-        diamond(g, gemX, y0, 3, NOIR);
-        diamond(g, gemX, y0, 2, OR_CLAIR);
-        g.fill(gemX, y0, gemX + 1, y0 + 1, ROUGE);
+        // Case active : cadre or 24 x 24 posé 2 px autour
+        int sel = player.getInventory().selected;
+        g.blitSprite(HudSprites.CASE_ON, slotX(x0, sel) - 2, y0 + PAD - 2, SLOT + 4, SLOT + 4);
 
-        // Objets
         int seed = 1;
         for (int i = 0; i < 9; i++) {
             ItemStack st = player.getInventory().items.get(i);
             if (st.isEmpty()) continue;
-            int ix = x0 + 2 + i * SLOT + 2, iy = y0 + 2 + 2;
+            int ix = slotX(x0, i) + 2, iy = y0 + PAD + 2;
             g.renderItem(player, st, ix, iy, seed++);
             g.renderItemDecorations(font, st, ix, iy);
         }
 
-        // Main secondaire
+        // Main secondaire : une case seule, 6 px à côté de la hotbar
         ItemStack off = player.getOffhandItem();
         if (!off.isEmpty()) {
             boolean offLeft = player.getMainArm() == HumanoidArm.RIGHT;
-            int ox = offLeft ? x0 - 12 - (SLOT + 4) : x0 + HOTBAR_W + 12;
-            int oy = y0;
-            g.fill(ox - 1, oy - 1, ox + SLOT + 5, h, NOIR);
-            g.fill(ox, oy, ox + SLOT + 4, h, OR_SOMBRE);
-            g.fill(ox + 1, oy + 1, ox + SLOT + 3, h, BOIS);
-            slot(g, ox + 2, oy + 2);
-            g.renderItem(player, off, ox + 4, oy + 4, seed);
-            g.renderItemDecorations(font, off, ox + 4, oy + 4);
+            int size = SLOT + 2 * PAD;
+            int ox = offLeft ? x0 - 6 - size : x0 + HOTBAR_W + 6;
+            g.blitSprite(HudSprites.CADRE_VOILE, ox, y0, size, size);
+            g.blitSprite(HudSprites.CASE, ox + PAD, y0 + PAD, SLOT, SLOT);
+            g.renderItem(player, off, ox + PAD + 2, y0 + PAD + 2, seed);
+            g.renderItemDecorations(font, off, ox + PAD + 2, y0 + PAD + 2);
         }
     }
 
-    private static void slot(GuiGraphics g, int sx, int sy) {
-        g.fill(sx + 1, sy + 1, sx + SLOT - 1, sy + SLOT - 1, BOIS_FONCE);
-        g.fill(sx + 1, sy + 1, sx + SLOT - 1, sy + 2, NOIR);              // biseau haut
-        g.fill(sx + 1, sy + 1, sx + 2, sy + SLOT - 1, NOIR);              // biseau gauche
-        g.fill(sx + 1, sy + SLOT - 2, sx + SLOT - 1, sy + SLOT - 1, BOIS_CLAIR); // biseau bas
-        g.fill(sx + SLOT - 2, sy + 1, sx + SLOT - 1, sy + SLOT - 1, BOIS_CLAIR); // biseau droit
+    private static int slotX(int x0, int i) {
+        return x0 + PAD + i * (SLOT + GAP);
     }
 
-    private static void ornament(GuiGraphics g, int cx, int cy) {
-        diamond(g, cx, cy, 5, NOIR);
-        diamond(g, cx, cy, 4, OR);
-        diamond(g, cx, cy, 2, ROUGE);
-    }
+    // ---------------------------------------------------------------- expérience
 
-    private static void drawXp(GuiGraphics g, Minecraft mc, LocalPlayer player, Font font,
-                               int cx, int left, int right, int h, boolean jumping) {
-        int y = h - 31, bh = 4;
+    private static void drawXp(GuiGraphics g, LocalPlayer player, Font font, int cx, int h, boolean jumping) {
+        int x = cx - XP_W / 2, y = h - XP_H - 1;
         float frac = jumping ? player.getJumpRidingScale() : player.experienceProgress;
-        int top = jumping ? 0xFFB8E07A : OR_CLAIR;
-        int bottom = jumping ? 0xFF4E7A1E : OR_SOMBRE;
+        int c1 = jumping ? VERT_400 : OR_500;
+        int c2 = jumping ? TEXTE_CLAIR : OR_300;
+        int c3 = jumping ? VERT_600 : OR_700;
 
-        g.fill(left - 1, y - 1, right + 1, y + bh + 1, NOIR);
-        g.fill(left, y, right, y + bh, 0xFF2A2010);
-        int fw = Math.round((right - left) * clamp(frac));
+        g.blitSprite(HudSprites.JAUGE_FOND, x, y, XP_W, XP_H);
+        int fw = Math.round((XP_W - 2) * clamp(frac));
         if (fw > 0) {
-            g.fillGradient(left, y, left + fw, y + bh, top, bottom);
-            g.fill(left, y, left + fw, y + 1, 0x60FFFFFF);
+            g.fill(x + 1, y + 1, x + 1 + fw, y + XP_H - 1, c1);
+            g.fill(x + 1, y + 1, x + 1 + fw, y + 2, c2);
+            g.fill(x + 1, y + XP_H - 2, x + 1 + fw, y + XP_H - 1, c3);
         }
 
-        // Médaillon du niveau
-        int mx = cx, my = h - 30;
-        disc(g, mx, my, 8, NOIR);
-        disc(g, mx, my, 7, OR);
-        disc(g, mx, my, 6, OR_SOMBRE);
-        disc(g, mx, my, 5, BOIS_FONCE);
         int level = player.experienceLevel;
-        if (level > 0 || !jumping) {
+        if (!jumping && level > 0) {
             String s = String.valueOf(level);
-            float scale = s.length() >= 3 ? 0.6f : (s.length() == 2 ? 0.8f : 1f);
-            float tw = font.width(s) * scale;
-            outlined(g, font, s, mx - tw / 2f + 0.5f, my - 4f * scale + 0.5f, scale, 0xFFF0D27A);
+            outlined(g, font, s, cx - font.width(s) / 2f, y - 2, 1f, VERT_400);
         }
     }
 
-    private static void drawHealth(GuiGraphics g, Font font, Player player, int left,
-                                   int x, int y, int w, int hgt, long now) {
+    // ---------------------------------------------------------------- barres vitales
+
+    /** Dessine les deux blocs posés sur {@code bottom}, renvoie le haut du plus grand. */
+    private static int drawVitals(GuiGraphics g, Font font, Player player, int cx, int bottom, long now) {
+        boolean nums = InterfaceConfig.SHOW_NUMBERS.get();
+        // Les PV de Citizen Factions (ex. 5000) élargissent la colonne des chiffres ; la jauge rétrécit d'autant
+        String vieTxt = texteVie(player);
+        int valW = Math.max(VALEUR_W, font.width(vieTxt));
+        int jw = BLOC_W - 2 * BLOC_PAD - 9 - 2 - (nums ? 2 + valW : 0);
+
+        int armor = player.getArmorValue();
+        LivingEntity mount = player.getVehicle() instanceof LivingEntity le && le.showVehicleHealth() ? le : null;
+        int maxAir = player.getMaxAirSupply();
+        int air = Math.min(player.getAirSupply(), maxAir);
+        boolean showAir = mount == null && (player.isEyeInFluid(FluidTags.WATER) || air < maxAir);
+
+        int leftRows = armor > 0 ? 2 : 1;
+        int rightRows = showAir ? 2 : 1;
+
+        // --- bloc gauche : Vie (bas), Armure (au-dessus)
+        int lx = cx - 1 - BLOC_W;
+        int lTop = bottom - blocH(leftRows);
+        g.blitSprite(HudSprites.CADRE_VOILE_SIMPLE, lx, lTop, BLOC_W, blocH(leftRows));
+        drawHealth(g, font, player, lx, rangY(bottom, 0), jw, nums, now, vieTxt);
+        if (armor > 0) {
+            int ry = rangY(bottom, 1);
+            g.blitSprite(HudSprites.BOUCLIER, lx + BLOC_PAD, ry, 9, 8);
+            jauge(g, jaugeX(lx), ry + 1, jw, armor / 20f, -1, FER_400, FER_200, NUIT_600, NUIT_950);
+            valeur(g, font, nums, String.valueOf(armor), lx, ry, TEXTE_CLAIR);
+        }
+
+        // --- bloc droit : Faim ou monture (bas), Air (au-dessus)
+        int rx = cx + 1;
+        int rTop = bottom - blocH(rightRows);
+        g.blitSprite(HudSprites.CADRE_VOILE_SIMPLE, rx, rTop, BLOC_W, blocH(rightRows));
+        int ry0 = rangY(bottom, 0);
+        if (mount != null) {
+            float mhp = mount.getHealth(), mmax = Math.max(1f, mount.getMaxHealth());
+            g.blitSprite(HEART_MOUNT, rx + BLOC_PAD, ry0, 9, 9);
+            jauge(g, jaugeX(rx), ry0 + 1, jw, mhp / mmax, -1, ROUGE_400, OR_300, ROUGE_800, NUIT_950);
+            valeur(g, font, nums, String.valueOf((int) Math.ceil(mhp)), rx, ry0, TEXTE_CLAIR);
+        } else {
+            var food = player.getFoodData();
+            boolean hunger = player.hasEffect(MobEffects.HUNGER);
+            g.blitSprite(HudSprites.VIANDE, rx + BLOC_PAD, ry0, 9, 8);
+            int jx = jaugeX(rx);
+            if (hunger) {
+                jauge(g, jx, ry0 + 1, jw, food.getFoodLevel() / 20f, -1, VERT_600, VERT_400, NUIT_600, NUIT_950);
+            } else {
+                jauge(g, jx, ry0 + 1, jw, food.getFoodLevel() / 20f, -1, FAIM_400, OR_300, FAIM_600, NUIT_950);
+            }
+            // Saturation : filet or-300 sur la dernière ligne de la jauge
+            int satW = Math.round((jw - 2) * clamp(food.getSaturationLevel() / 20f));
+            if (satW > 0) g.fill(jx + 1, ry0 + JAUGE_H - 1, jx + 1 + satW, ry0 + JAUGE_H, OR_300);
+            valeur(g, font, nums, String.valueOf(food.getFoodLevel()), rx, ry0, TEXTE_CLAIR);
+        }
+        if (showAir) {
+            int ry = rangY(bottom, 1);
+            g.blitSprite(HudSprites.GOUTTE, rx + BLOC_PAD, ry, 9, 8);
+            jauge(g, jaugeX(rx), ry + 1, jw, Math.max(0, air) / (float) maxAir, -1,
+                    MANA_300, TEXTE_CLAIR, MANA_500, NUIT_950);
+        }
+
+        return Math.min(lTop, rTop);
+    }
+
+    private static int blocH(int rangs) {
+        return 2 * BLOC_PAD + rangs * RANG_H + (rangs - 1) * RANG_ECART;
+    }
+
+    /** Haut du rang n°{@code index} en partant du bas du bloc. */
+    private static int rangY(int bottom, int index) {
+        return bottom - BLOC_PAD - RANG_H - index * (RANG_H + RANG_ECART);
+    }
+
+    private static int jaugeX(int blocX) {
+        return blocX + BLOC_PAD + 9 + 2;
+    }
+
+    private static void valeur(GuiGraphics g, Font font, boolean nums, String s, int blocX, int rangY, int couleur) {
+        if (!nums) return;
+        int droite = blocX + BLOC_W - BLOC_PAD;
+        g.drawString(font, s, droite - font.width(s), rangY + 1, couleur, true);
+    }
+
+    /** Valeur de vie affichée : PV de grade Citizen Factions s'il y en a, sinon la vie Minecraft. */
+    private static String texteVie(Player player) {
+        float max = Math.max(1f, player.getMaxHealth());
+        float mult = PvFactions.maxAffiche() > 0 ? PvFactions.maxAffiche() / max : 1f;
+        return String.valueOf((int) Math.ceil((player.getHealth() + player.getAbsorptionAmount()) * mult));
+    }
+
+    private static void drawHealth(GuiGraphics g, Font font, Player player, int blocX, int ry, int jw,
+                                   boolean nums, long now, String txt) {
         float hp = player.getHealth();
         float max = Math.max(1f, player.getMaxHealth());
         float abs = player.getAbsorptionAmount();
 
-        // Traînée de dégâts
+        // Traînée de dégâts : la partie perdue reste claire puis se vide
         long dt = lastFrameMs == 0 ? 0 : Math.min(200, now - lastFrameMs);
         lastFrameMs = now;
         if (lastHp >= 0 && hp < lastHp) lastHitMs = now;
@@ -327,41 +320,29 @@ public final class MedievalHud {
         if (now - lastHitMs > 450) ghostHp = Math.max(hp, ghostHp - dt * max / 900f);
         lastHp = hp;
 
-        int top = 0xFFD23B2B, bottom = 0xFF7A1010;
-        ResourceLocation icon = HEART;
+        int c1 = ROUGE_600, c2 = ROUGE_400, c3 = ROUGE_800;
         if (player.hasEffect(MobEffects.WITHER)) {
-            top = 0xFF5A5A5A; bottom = 0xFF151515; icon = HEART_WITHER;
+            c1 = NUIT_600; c2 = FER_400; c3 = NUIT_900;
         } else if (player.hasEffect(MobEffects.POISON)) {
-            top = 0xFF8FB43A; bottom = 0xFF3E5A12; icon = HEART_POISON;
+            c1 = VERT_600; c2 = VERT_400; c3 = NUIT_600;
         } else if (player.isFullyFrozen()) {
-            top = 0xFFA5E0F5; bottom = 0xFF2F6F99; icon = HEART_FROZEN;
+            c1 = MANA_300; c2 = TEXTE_CLAIR; c3 = MANA_500;
         }
 
-        // Cadre qui bat en rouge quand la vie est basse
-        int gold = OR;
-        if (hp <= max * 0.2f) {
-            float pulse = (float) (Math.sin(now / 110.0) + 1) / 2f;
-            gold = lerpColor(OR, 0xFFFF3A2A, pulse);
-        }
+        // Vie critique (≤ 20 % : 4 PV sur 20, 1000 sur 5000) : contour rouge qui clignote 2 fois par seconde
+        boolean critique = hp / max <= 0.2f;
+        int contour = critique && (now / 250) % 2 == 0 ? ROUGE_400 : NUIT_950;
 
         float ghost = InterfaceConfig.DAMAGE_TRAIL.get() ? ghostHp / max : -1;
-        bar(g, x, y, w, hgt, hp / max, ghost, top, bottom, gold);
+        int jx = jaugeX(blocX);
+        g.blitSprite(HudSprites.COEUR, blocX + BLOC_PAD, ry, 9, 8);
+        jauge(g, jx, ry + 1, jw, hp / max, ghost, c1, c2, c3, contour);
+        if (abs > 0) segment(g, jx, ry + 1, jw, hp / max, abs / max, OR_500);
 
-        // Absorption : bande dorée sur la moitié haute
-        if (abs > 0) {
-            int aw = Math.round((w - 2) * clamp(abs / max));
-            g.fillGradient(x + 1, y + 1, x + 1 + aw, y + 4, 0xFFFFE27A, 0xFFC8A24A);
-        }
-
-        badge(g, icon, left - 1, y - 1, 9, gold);
-        String txt = (int) Math.ceil(hp) + "/" + (int) max + (abs > 0 ? " +" + (int) Math.ceil(abs) : "");
-        numbers(g, font, txt, x + w / 2, y);
+        valeur(g, font, nums, txt, blocX, ry, critique ? ROUGE_400 : (abs > 0 ? OR_300 : TEXTE_CLAIR));
     }
 
-    private static void numbers(GuiGraphics g, Font font, String s, int cx, int barY) {
-        if (!InterfaceConfig.SHOW_NUMBERS.get()) return;
-        smallCentered(g, font, s, cx, barY + 2, 0.65f, 0xFFFFF4DC);
-    }
+    // ---------------------------------------------------------------- nom de l'objet
 
     private static void drawItemName(GuiGraphics g, Font font, Player player, int cx, int y) {
         if (highlightTicks <= 0) return;
@@ -370,23 +351,10 @@ public final class MedievalHud {
         int a = Math.min(255, highlightTicks * 256 / 10);
         if (a <= 8) return;
 
-        MutableComponent name = Component.empty().append(st.getHoverName()).withStyle(st.getRarity().color());
+        MutableComponent name = Component.empty().append(st.getHoverName());
+        if (st.getRarity() != Rarity.COMMON) name.withStyle(st.getRarity().color());
         if (st.has(DataComponents.CUSTOM_NAME)) name.withStyle(ChatFormatting.ITALIC);
         int tw = font.width(name);
-        int x1 = cx - tw / 2 - 8, x2 = cx + tw / 2 + 8;
-        int y1 = y - 3, y2 = y + 11;
-
-        // Ruban de cuir aux bords dorés, extrémités en queue d'aronde
-        g.fill(x1 - 4, y1 + 2, x1, y2 - 2, alpha(ROUGE, a));
-        g.fill(x1 - 6, y1 + 4, x1 - 4, y2 - 4, alpha(ROUGE, a));
-        g.fill(x2, y1 + 2, x2 + 4, y2 - 2, alpha(ROUGE, a));
-        g.fill(x2 + 4, y1 + 4, x2 + 6, y2 - 4, alpha(ROUGE, a));
-        g.fill(x1, y1, x2, y2, alpha(NOIR, a));
-        g.fill(x1, y1 + 1, x2, y2 - 1, alpha(OR_SOMBRE, a));
-        g.fill(x1, y1 + 2, x2, y2 - 2, alpha(BOIS, a));
-        diamond(g, x1 + 3, (y1 + y2) / 2, 2, alpha(OR, a));
-        diamond(g, x2 - 4, (y1 + y2) / 2, 2, alpha(OR, a));
-
-        g.drawString(font, name, cx - tw / 2, y, (a << 24) | 0xFFFFFF, true);
+        g.drawString(font, name, cx - tw / 2, y, (a << 24) | (OR_300 & 0xFFFFFF), true);
     }
 }
