@@ -7,7 +7,7 @@ echo.
 call "%~dp0gradlew.bat" build --no-daemon
 if errorlevel 1 (
   echo.
-  echo *** ECHEC : copie les lignes en rouge ci-dessus et envoie-les a Claude. ***
+  echo *** ECHEC : copie les lignes en rouge ci-dessus et envoie-les a l'architecte. ***
   pause
   exit /b 1
 )
