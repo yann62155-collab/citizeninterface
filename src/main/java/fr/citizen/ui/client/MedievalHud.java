@@ -65,6 +65,8 @@ public final class MedievalHud {
     private static final ResourceLocation AIR = mc("hud/air");
 
     private static final int SLOT = 20;
+    /** Citizen Nutrition remplace la faim de Minecraft : sa barre n'est plus affichée. */
+    private static final boolean NUTRITION = net.neoforged.fml.ModList.get().isLoaded("citizennutrition");
     private static final int HOTBAR_W = 9 * SLOT + 4; // 184
     private static final int HOTBAR_H = SLOT + 4;     // 24
 
@@ -155,7 +157,7 @@ public final class MedievalHud {
                 bar(g, rightBarX, barY, rightBarW, barH, mhp / mmax, -1, 0xFFD0743A, 0xFF6E2A0E, OR);
                 badge(g, HEART_MOUNT, right - 11, barY - 1, 9, OR);
                 numbers(g, font, (int) Math.ceil(mhp) + "/" + (int) mmax, rightBarX + rightBarW / 2, barY);
-            } else {
+            } else if (!NUTRITION) {
                 var food = player.getFoodData();
                 boolean hunger = player.hasEffect(MobEffects.HUNGER);
                 int top = hunger ? 0xFF9BB04A : 0xFFD99A45;
