@@ -2,86 +2,58 @@ package fr.citizen.ui.client;
 
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 
-/** Outils de dessin du thème médiéval (bois sombre, or ancien, rouge sombre). */
+import static fr.citizen.ui.client.CitizenCouleurs.*;
+
+/** Outils de dessin du design system « Citizen HUD ». 1 unité = 1 pixel GUI. */
 final class HudDraw {
-    // Palette Citizen
-    static final int NOIR = 0xFF120C08;
-    static final int BOIS = 0xFF2B1D14;
-    static final int BOIS_FONCE = 0xFF1A110B;
-    static final int BOIS_CLAIR = 0xFF4A3322;
-    static final int OR = 0xFFC8A24A;
-    static final int OR_CLAIR = 0xFFF0D27A;
-    static final int OR_SOMBRE = 0xFF7A5C22;
-    static final int ROUGE = 0xFF6E0F0F;
-    static final int PARCHEMIN = 0xFFE8D5A6;
+    /** Hauteur d'une jauge : contour 1 px + intérieur 5 px + contour 1 px. */
+    static final int JAUGE_H = 7;
 
     private HudDraw() {}
 
-    /** Cadre : contour noir, filet d'or, fond bois foncé, rivets dorés aux coins. */
-    static void frame(GuiGraphics g, int x, int y, int w, int h, int gold) {
-        g.fill(x - 1, y - 1, x + w + 1, y + h + 1, NOIR);
-        g.fill(x, y, x + w, y + h, gold);
-        g.fill(x + 1, y + 1, x + w - 1, y + h - 1, BOIS_FONCE);
-        rivet(g, x - 1, y - 1);
-        rivet(g, x + w - 1, y - 1);
-        rivet(g, x - 1, y + h - 1);
-        rivet(g, x + w - 1, y + h - 1);
-    }
-
-    static void rivet(GuiGraphics g, int x, int y) {
-        g.fill(x, y, x + 2, y + 2, OR_CLAIR);
-    }
-
     /**
-     * Barre de jauge encadrée.
-     * @param frac  remplissage 0..1
-     * @param ghost traînée claire 0..1 (dégâts récents), -1 pour aucune
+     * Jauge Citizen : fond jauge_fond (9-slice), plein c1, reflet c2 (1 px haut), ombre c3 (1 px bas),
+     * graduation sombre tous les 10 %.
+     * @param frac     remplissage 0..1
+     * @param trainee  partie récemment perdue 0..1 (dessinée en texte-clair), -1 pour aucune
+     * @param contour  couleur du contour (NUIT_950 normalement, ROUGE_400 pour la vie critique)
      */
-    static void bar(GuiGraphics g, int x, int y, int w, int h, float frac, float ghost,
-                    int top, int bottom, int gold) {
-        frame(g, x, y, w, h, gold);
-        int inner = w - 2;
-        int fw = Math.round(inner * clamp(frac));
-        if (ghost > frac) {
-            int gw = Math.round(inner * clamp(ghost));
-            g.fill(x + 1 + fw, y + 1, x + 1 + gw, y + h - 1, 0xD0F2E2B0);
+    static void jauge(GuiGraphics g, int x, int y, int w, float frac, float trainee,
+                      int c1, int c2, int c3, int contour) {
+        g.blitSprite(HudSprites.JAUGE_FOND, x, y, w, JAUGE_H);
+        if (contour != NUIT_950) contour(g, x, y, w, JAUGE_H, contour);
+        int ix = x + 1, iy = y + 1, iw = w - 2, ih = JAUGE_H - 2;
+        int fw = Math.round(iw * clamp(frac));
+        if (trainee > frac) {
+            int tw = Math.round(iw * clamp(trainee));
+            g.fill(ix + fw, iy, ix + tw, iy + ih, alpha(TEXTE_CLAIR, 0xC0));
         }
         if (fw > 0) {
-            g.fillGradient(x + 1, y + 1, x + 1 + fw, y + h - 1, top, bottom);
-            g.fill(x + 1, y + 1, x + 1 + fw, y + 2, 0x50FFFFFF); // reflet
+            g.fill(ix, iy, ix + fw, iy + ih, c1);
+            g.fill(ix, iy, ix + fw, iy + 1, c2);
+            g.fill(ix, iy + ih - 1, ix + fw, iy + ih, c3);
         }
-        // Encoches tous les 10 %
-        if (h >= 7) {
-            for (int i = 1; i < 10; i++) {
-                int nx = x + 1 + inner * i / 10;
-                g.fill(nx, y + h - 3, nx + 1, y + h - 1, 0x90000000);
-            }
+        for (int i = 1; i < 10; i++) {
+            int nx = ix + iw * i / 10;
+            g.fill(nx, iy, nx + 1, iy + ih, 0x8C0B0806);
         }
     }
 
-    /** Petit écusson encadré contenant une icône vanilla. */
-    static void badge(GuiGraphics g, ResourceLocation sprite, int x, int y, int size, int gold) {
-        frame(g, x, y, size + 2, size + 2, gold);
-        g.blitSprite(sprite, x + 1, y + 1, size, size);
+    /** Segment ajouté après le plein d'une jauge (absorption…). */
+    static void segment(GuiGraphics g, int x, int y, int w, float depuis, float longueur, int couleur) {
+        int ix = x + 1, iw = w - 2;
+        int a = ix + Math.round(iw * clamp(depuis));
+        int b = Math.min(ix + iw, a + Math.round(iw * clamp(longueur)));
+        if (b > a) g.fill(a, y + 1, b, y + JAUGE_H - 1, couleur);
     }
 
-    /** Disque plein (approximation pixel). */
-    static void disc(GuiGraphics g, int cx, int cy, int r, int color) {
-        for (int dy = -r; dy <= r; dy++) {
-            int dx = (int) Math.round(Math.sqrt(r * r - dy * dy) - 0.25);
-            g.fill(cx - dx, cy + dy, cx + dx + 1, cy + dy + 1, color);
-        }
-    }
-
-    /** Losange plein, pour les ornements. */
-    static void diamond(GuiGraphics g, int cx, int cy, int r, int color) {
-        for (int dy = -r; dy <= r; dy++) {
-            int dx = r - Math.abs(dy);
-            g.fill(cx - dx, cy + dy, cx + dx + 1, cy + dy + 1, color);
-        }
+    /** Contour d'1 px. */
+    static void contour(GuiGraphics g, int x, int y, int w, int h, int couleur) {
+        g.fill(x, y, x + w, y + 1, couleur);
+        g.fill(x, y + h - 1, x + w, y + h, couleur);
+        g.fill(x, y, x + 1, y + h, couleur);
+        g.fill(x + w - 1, y, x + w, y + h, couleur);
     }
 
     /** Texte réduit, centré horizontalement sur cx. */
@@ -93,44 +65,22 @@ final class HudDraw {
         g.pose().popPose();
     }
 
-    static void small(GuiGraphics g, Font font, String s, float x, float y, float scale, int color) {
-        g.pose().pushPose();
-        g.pose().translate(x, y, 0);
-        g.pose().scale(scale, scale, 1f);
-        g.drawString(font, s, 0, 0, color, false);
-        g.pose().popPose();
-    }
-
-    /** Texte doré cerné de noir (comme le niveau d'XP vanilla). */
+    /** Texte cerné de nuit-950 (comme le niveau d'XP vanilla). */
     static void outlined(GuiGraphics g, Font font, String s, float x, float y, float scale, int color) {
         g.pose().pushPose();
         g.pose().translate(x, y, 0);
         g.pose().scale(scale, scale, 1f);
-        g.drawString(font, s, 1, 0, 0xFF000000, false);
-        g.drawString(font, s, -1, 0, 0xFF000000, false);
-        g.drawString(font, s, 0, 1, 0xFF000000, false);
-        g.drawString(font, s, 0, -1, 0xFF000000, false);
+        g.drawString(font, s, 1, 0, NUIT_950, false);
+        g.drawString(font, s, -1, 0, NUIT_950, false);
+        g.drawString(font, s, 0, 1, NUIT_950, false);
+        g.drawString(font, s, 0, -1, NUIT_950, false);
         g.drawString(font, s, 0, 0, color, false);
         g.pose().popPose();
-    }
-
-    static void text(GuiGraphics g, Font font, Component c, int x, int y, int color) {
-        g.drawString(font, c, x, y, color, true);
     }
 
     static int alpha(int color, int a) {
         int base = (color >>> 24) & 0xFF;
         return ((base * a / 255) << 24) | (color & 0xFFFFFF);
-    }
-
-    static int lerpColor(int a, int b, float t) {
-        t = clamp(t);
-        int r = 0;
-        for (int shift = 0; shift <= 24; shift += 8) {
-            int ca = (a >>> shift) & 0xFF, cb = (b >>> shift) & 0xFF;
-            r |= (Math.round(ca + (cb - ca) * t) & 0xFF) << shift;
-        }
-        return r;
     }
 
     static float clamp(float f) {

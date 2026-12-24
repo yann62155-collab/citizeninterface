@@ -16,7 +16,8 @@ public final class InterfaceCommand {
                 .executes(c -> { help(); return 1; })
                 .then(Commands.literal("chiffres").executes(c -> toggle(InterfaceConfig.SHOW_NUMBERS, "Valeurs chiffrées")))
                 .then(Commands.literal("romains").executes(c -> toggle(InterfaceConfig.ROMAN_NUMERALS, "Chiffres romains")))
-                .then(Commands.literal("degats").executes(c -> toggle(InterfaceConfig.DAMAGE_TRAIL, "Traînée de dégâts"))));
+                .then(Commands.literal("degats").executes(c -> toggle(InterfaceConfig.DAMAGE_TRAIL, "Traînée de dégâts")))
+                .then(Commands.literal("boussole").executes(c -> toggle(InterfaceConfig.BOUSSOLE, "Boussole"))));
     }
 
     private static int set(ModConfigSpec.BooleanValue value, boolean v, String msg) {
@@ -32,7 +33,7 @@ public final class InterfaceCommand {
     }
 
     private static void help() {
-        say("/interface chiffres | romains | degats");
+        say("/interface chiffres | romains | degats | boussole");
     }
 
     private static void say(String msg) {
